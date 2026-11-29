@@ -1,1 +1,6 @@
-{}
+{
+  "sources/live-key-probe-can-delete-real-market-state": [],
+  "sources/pi-overlay-focus-only-when-visible": [],
+  "sources/pi-theme-bg-nesting-resets": [],
+  "sources/pi-tui-text-drops-blank-lines": []
+}
