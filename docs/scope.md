@@ -19,6 +19,15 @@ Every acceptance line is a behaviour plus the proof that shows it. Phase 6 prove
 | TUI panel: source rows, detail page, update / toggle / remove, filter | The user asked for TUI management. |
 | Selection of a subset of plugins at install time | A 72-skill source installed whole to try three skills is not a usable first step. |
 
+## The panel
+
+`src/market/panel/` is the TUI, and each file owns one thing: `keys.ts` is the only key table and
+the footer is derived from it, `model.ts` turns a key into state plus one effect, `render.ts`
+draws whatever state it is given, `panel.ts` owns the overlay component and the effect queue,
+`open.ts` mounts it and reloads pi once after a mutation, `source.ts` is the seam every read and
+verb goes through, and `probe.ts` keeps a key probe off the live market. Nothing in `render.ts`
+touches the disk, so every layout is testable at a fixed width.
+
 ## Out
 
 | Item | Reason |
@@ -63,3 +72,5 @@ Each line is behaviour a person can see, plus its proof. Paths are relative to t
 - The panel renders source rows, opens a detail page, and emits update/toggle/remove intents for the selected row — `test/unit/panel/intents.test.ts`.
 - End to end through the extension entry: `market_install` on a fixture source, then `market_list` reports that source with its skill and prompt counts — `test/integration/tool-surface.test.ts`.
 - Loading the package in a real pi session exposes six `market_*` tools and the `/market` command family — manual, once per release, recorded in `docs/verify.md`.
+- Pressing `i` opens an install page with the source and prefix fields and the install footer, and a pending removal swaps the footer for `enter confirm · esc cancel` — `test/unit/panel/frame.test.ts`.
+- A key probe refuses a scratch market that sits inside the live one, so a keystroke experiment can never edit the user's packs — `test/unit/panel/probe.test.ts`.
