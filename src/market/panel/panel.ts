@@ -17,14 +17,18 @@ import {
   reduceKey,
   scrollToSelection,
 } from "./model.ts";
-import { type PackDetail, renderDetail, renderList } from "./render.ts";
+import {
+  detailBodyLines,
+  detailWindow,
+  type PackDetail,
+  renderDetail,
+  renderList,
+  rowsPerWindow,
+} from "./render.ts";
 import type { PanelDataSource } from "./source.ts";
 
 /** Refresh period; an install from another session should show up without a reopen. */
 const REFRESH_MS = 3000;
-
-/** Rows drawn between the header and the footer, so the window and the scroll agree. */
-const CHROME_LINES = 4;
 
 export interface MarketPanelOptions {
   readonly tui: Pick<TUI, "requestRender">;
@@ -56,6 +60,8 @@ export class MarketPanel implements Component {
   /** Serialises async work so a keypress never races the refresh it started. */
   private pending: Promise<void> = Promise.resolve();
 
+  /** Set once a verb has really changed the market, so the caller knows to reload once. */
+  private mutated = false;
   constructor(options: MarketPanelOptions) {
     this.tui = options.tui;
     this.theme = options.theme;
@@ -84,6 +90,11 @@ export class MarketPanel implements Component {
     return this.pending;
   }
 
+  /** True once a verb has changed the market on disk; the command reloads the session on it. */
+  get changed(): boolean {
+    return this.mutated;
+  }
+
   /** Stop the tick and close the overlay; `dispose` is what pi calls on the component. */
   dispose(): void {
     if (this.timer !== undefined) clearInterval(this.timer);
@@ -110,31 +121,26 @@ export class MarketPanel implements Component {
 
   /** Row lines plus the notice and the confirmation prompt, both above the footer. */
   private listLines(): string[] {
-    this.state = scrollToSelection(
-      this.state,
-      Math.max(1, Math.floor((this.frameHeight - CHROME_LINES) / 2)),
-    );
+    this.state = scrollToSelection(this.state, rowsPerWindow(this.width, this.frameHeight));
     const lines = renderList(this.theme, this.state, this.width, this.frameHeight);
     return this.annotate(lines);
   }
 
   private detailLines(): string[] {
     const row = this.detailRow();
-    if (row === undefined)
+    const detail = this.detail;
+    if (row === undefined || detail === undefined) {
       return this.annotate(renderList(this.theme, this.state, this.width, this.frameHeight));
-    const detail = this.detail ?? {
-      source: "",
-      adapter: "",
-      prefix: "",
-      commit: "",
-      installedAt: "",
-      updatedAt: "",
-      skills: [],
-      prompts: [],
-    };
-    const body = renderDetail(this.theme, row, detail, this.width);
-    const footer = this.theme.fg("dim", "← back · alt+q close");
-    return this.annotate([...body.slice(0, -1), footer]);
+    }
+    // Clamp the scroll against the body about to be drawn, so a reload that shortened the page
+    // cannot leave it sitting past its end.
+    const window = detailWindow(this.frameHeight);
+    const scrollable = Math.max(0, detailBodyLines(this.theme, row, detail, this.width).length - 1);
+    const top = Math.min(this.state.detailTop, Math.max(0, scrollable - window));
+    if (top !== this.state.detailTop) this.state = { ...this.state, detailTop: top };
+    return this.annotate(
+      renderDetail(this.theme, row, detail, this.width, { top, height: this.frameHeight }),
+    );
   }
 
   /** Put the notice and the pending removal just above the footer line. */
@@ -196,6 +202,12 @@ export class MarketPanel implements Component {
       case "remove":
         await this.act(() => this.source.remove(effect.slug), "list");
         return;
+      case "updateAll":
+        await this.act(() => this.source.updateAll());
+        return;
+      case "install":
+        await this.act(() => this.source.install(effect.source, effect.prefix));
+        return;
       default:
         return;
     }
@@ -205,6 +217,7 @@ export class MarketPanel implements Component {
   private async act(change: () => Promise<string>, backToList?: "list"): Promise<void> {
     try {
       this.notice = await change();
+      this.mutated = true;
     } catch (error) {
       this.notice = (error as Error).message;
       this.paint();

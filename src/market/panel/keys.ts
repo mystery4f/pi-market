@@ -1,13 +1,22 @@
 /**
  * The panel's key map: one source of truth. The footer string and the tests derive from it;
  * nothing else hard-codes a key.
+ *
+ * @author mystery4f <40482524+mystery4f@users.noreply.github.com>
  */
-export type PanelScope = "all" | "list" | "detail" | "confirmRemove";
+export type PanelScope = "all" | "list" | "detail" | "confirmRemove" | "install";
+
+/** What the footer knows about the page, so a key that cannot act is not offered. */
+export interface FooterOptions {
+  readonly filter?: boolean;
+}
 
 export interface KeyMapEntry {
   key: string;
   label: string;
   scope: PanelScope;
+  /** Hide the hint unless the page can honour it; `esc` clears a filter only once one exists. */
+  when?: (options: FooterOptions) => boolean;
 }
 
 export const KEY_MAP: readonly KeyMapEntry[] = [
@@ -16,16 +25,32 @@ export const KEY_MAP: readonly KeyMapEntry[] = [
   { key: "up", label: "previous", scope: "list" },
   { key: "enter", label: "open details", scope: "list" },
   { key: "/", label: "filter", scope: "list" },
+  {
+    key: "esc",
+    label: "clear filter",
+    scope: "list",
+    when: (options) => options.filter === true,
+  },
   { key: "u", label: "update", scope: "list" },
+  { key: "shift+u", label: "update all", scope: "list" },
+  { key: "i", label: "install", scope: "list" },
   { key: "t", label: "toggle", scope: "list" },
   { key: "x", label: "remove", scope: "list" },
+  { key: "up", label: "scroll up", scope: "detail" },
+  { key: "down", label: "scroll down", scope: "detail" },
   { key: "left", label: "back", scope: "detail" },
   { key: "enter", label: "confirm", scope: "confirmRemove" },
   { key: "esc", label: "cancel", scope: "confirmRemove" },
+  { key: "tab", label: "next field", scope: "install" },
+  { key: "enter", label: "install", scope: "install" },
+  { key: "esc", label: "cancel", scope: "install" },
 ];
 
 /** The footer for the current page, derived from the map, e.g. `alt+q close · down next`. */
-export function footerFor(scope: PanelScope): string {
-  const shown = KEY_MAP.filter((entry) => entry.scope === scope || entry.scope === "all");
+export function footerFor(scope: PanelScope, options: FooterOptions = {}): string {
+  const shown = KEY_MAP.filter((entry) => {
+    if (entry.scope !== scope && entry.scope !== "all") return false;
+    return entry.when === undefined || entry.when(options);
+  });
   return shown.map((entry) => `${entry.key} ${entry.label}`).join(" · ");
 }

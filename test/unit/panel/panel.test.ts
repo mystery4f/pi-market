@@ -1,0 +1,208 @@
+/**
+ * The panel as pi drives it: keys go in, verbs come out, and the frame that is drawn fits.
+ *
+ * @author mystery4f <40482524+mystery4f@users.noreply.github.com>
+ */
+
+import type { Theme } from "@earendil-works/pi-coding-agent";
+import { visibleWidth } from "@earendil-works/pi-tui";
+import { describe, expect, it, vi } from "vitest";
+import type { PanelRow } from "../../../src/market/panel/model.ts";
+import { openMarketPanel, PANEL_WIDGET } from "../../../src/market/panel/open.ts";
+import { MarketPanel } from "../../../src/market/panel/panel.ts";
+import type { PackDetail } from "../../../src/market/panel/render.ts";
+import type { PanelDataSource } from "../../../src/market/panel/source.ts";
+
+const theme = {
+  fg: (_color: string, text: string) => text,
+  bg: (_color: string, text: string) => text,
+  bold: (text: string) => text,
+} as unknown as Theme;
+
+const tui = { requestRender: () => undefined, terminal: { rows: 24 } };
+
+const ESC = String.fromCharCode(27);
+const ENTER = String.fromCharCode(13);
+const DOWN = `${ESC}[B`;
+const LEFT = `${ESC}[D`;
+
+function row(overrides: Partial<PanelRow> = {}): PanelRow {
+  return {
+    slug: "pm-execution",
+    source: "phuryn/pm-skills",
+    adapter: "claude-marketplace",
+    commit: "a1b2c3d4e5f6",
+    skills: 2,
+    prompts: 2,
+    updatedAt: "2026-11-19T12:00:00.000Z",
+    enabled: true,
+    ...overrides,
+  };
+}
+
+function detail(): PackDetail {
+  return {
+    source: "phuryn/pm-skills",
+    adapter: "claude-marketplace",
+    prefix: "pm",
+    commit: "a1b2c3d4e5f6",
+    installedAt: "2026-11-19T12:00:00.000Z",
+    updatedAt: "2026-11-19T12:00:00.000Z",
+    skills: ["pm-execution-retro", "pm-execution-grill"],
+    prompts: ["pm-execution-backlog"],
+  };
+}
+
+/** A source that records which verb ran, so a key can be checked against the call it made. */
+function fakeSource(): { source: PanelDataSource; calls: string[] } {
+  const calls: string[] = [];
+  const source: PanelDataSource = {
+    list: async () => [row()],
+    detail: async () => detail(),
+    update: async (slug) => {
+      calls.push(`update:${slug}`);
+      return "updated";
+    },
+    updateAll: async () => {
+      calls.push("updateAll");
+      return "updated 1 pack";
+    },
+    toggle: async (slug, enabled) => {
+      calls.push(`toggle:${slug}:${String(enabled)}`);
+      return "toggled";
+    },
+    remove: async (slug) => {
+      calls.push(`remove:${slug}`);
+      return "removed";
+    },
+    install: async (from, prefix) => {
+      calls.push(`install:${from}:${prefix}`);
+      return "installed";
+    },
+  };
+  return { source, calls };
+}
+
+function panel(source: PanelDataSource, height = 24): MarketPanel {
+  return new MarketPanel({
+    tui,
+    theme,
+    done: () => undefined,
+    source,
+    height: () => height,
+    refreshMs: 0,
+  });
+}
+
+describe("MarketPanel", () => {
+  it("runs the verb a key asks for and reports the market as changed", async () => {
+    const { source, calls } = fakeSource();
+    const subject = panel(source);
+    await subject.settle();
+    expect(subject.changed).toBe(false);
+
+    subject.handleInput("t");
+    await subject.settle();
+    expect(calls).toEqual(["toggle:pm-execution:false"]);
+    expect(subject.changed).toBe(true);
+  });
+
+  it("leaves the market untouched when only the cursor moved", async () => {
+    const { source, calls } = fakeSource();
+    const subject = panel(source);
+    await subject.settle();
+    subject.handleInput(DOWN);
+    subject.handleInput("j");
+    await subject.settle();
+    expect(calls).toEqual([]);
+    expect(subject.changed).toBe(false);
+  });
+
+  it("updates every pack on shift+u and installs from the inline prompt", async () => {
+    const { source, calls } = fakeSource();
+    const subject = panel(source);
+    await subject.settle();
+
+    subject.handleInput("U");
+    await subject.settle();
+    expect(calls).toEqual(["updateAll"]);
+
+    subject.handleInput("i");
+    for (const char of "phuryn/pm-skills\tabc") subject.handleInput(char);
+    subject.handleInput(ENTER);
+    await subject.settle();
+    expect(calls.at(-1)).toBe("install:phuryn/pm-skills:abc");
+  });
+
+  it("opens the detail page and scrolls it without leaving the page", async () => {
+    const { source, calls } = fakeSource();
+    const subject = panel(source, 12);
+    await subject.settle();
+
+    subject.handleInput(ENTER);
+    await subject.settle();
+    const page = subject.render(70).join("\n");
+    expect(page).toContain("pm-execution-retro");
+    expect(page).toContain("left back");
+
+    subject.handleInput(DOWN);
+    subject.handleInput("/");
+    await subject.settle();
+    expect(calls).toEqual([]);
+    subject.handleInput(LEFT);
+    await subject.settle();
+    expect(subject.render(70).join("\n")).toContain("enter open details");
+  });
+
+  it("draws inside the frame at every width it is given", async () => {
+    const { source } = fakeSource();
+    const subject = panel(source);
+    await subject.settle();
+    for (const width of [30, 40, 70, 80, 120]) {
+      for (const line of subject.render(width)) {
+        expect(visibleWidth(line), `${String(width)}: ${line}`).toBeLessThanOrEqual(width);
+      }
+    }
+  });
+});
+
+describe("openMarketPanel", () => {
+  function context(keys: readonly string[]) {
+    const setWidget = vi.fn();
+    const reload = vi.fn(async () => undefined);
+    const ctx = {
+      mode: "tui" as const,
+      hasUI: true,
+      reload,
+      ui: {
+        setWidget,
+        notify: vi.fn(),
+        custom: async (
+          factory: (tui: unknown, theme: unknown, kb: unknown, done: () => void) => MarketPanel,
+        ) => {
+          const component = factory(tui, theme, {}, () => undefined);
+          await component.settle();
+          for (const key of keys) component.handleInput(key);
+          await component.settle();
+          component.dispose();
+        },
+      },
+    };
+    return { ctx, setWidget, reload };
+  }
+
+  it("hides the widget while the panel is up and reloads once after a change", async () => {
+    const { source, calls } = fakeSource();
+    const { ctx, setWidget, reload } = context(["t"]);
+    await openMarketPanel(ctx as unknown as Parameters<typeof openMarketPanel>[0], { source });
+    expect(setWidget).toHaveBeenCalledWith(PANEL_WIDGET, undefined);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual(["toggle:pm-execution:false"]);
+  });
+
+  it("does not reload a session that only looked at the list", async () => {
+    const { ctx, reload } = context([DOWN]);
+    await openMarketPanel(ctx as unknown as Parameters<typeof openMarketPanel>[0]);
+    expect(reload).not.toHaveBeenCalled();
+  });
+});

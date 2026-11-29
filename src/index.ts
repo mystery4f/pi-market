@@ -160,6 +160,11 @@ export default function marketExtension(pi: ExtensionAPI): void {
       }
 
       try {
+        // A bare `/market` on a terminal is the panel; anywhere else it stays a plain list.
+        if (verb === "" && ctx.mode === "tui" && ctx.hasUI) {
+          await openMarketPanel(ctx);
+          return;
+        }
         let result: Awaited<ReturnType<typeof verbList>>;
         switch (verb) {
           case "install": {

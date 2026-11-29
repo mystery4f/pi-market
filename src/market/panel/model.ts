@@ -7,7 +7,7 @@
 
 import { matchesKey } from "@earendil-works/pi-tui";
 
-/** One pack as the list draws it: the summary plus whether settings.json loads it. */
+/** One pack as the list draws it: the summary plus whether pi loads it right now. */
 export interface PanelRow {
   slug: string;
   source: string;
@@ -22,6 +22,16 @@ export interface PanelRow {
 
 export type PanelMode = "list" | "detail";
 
+/** The page whose keys are live; the reducer table is indexed by exactly this. */
+export type PageScope = PanelMode | "confirmRemove" | "install";
+
+/** The inline `i` draft: two fields, typed one at a time, `tab` switching between them. */
+export interface InstallDraft {
+  field: "source" | "prefix";
+  source: string;
+  prefix: string;
+}
+
 export interface PanelState {
   rows: readonly PanelRow[];
   mode: PanelMode;
@@ -35,8 +45,12 @@ export interface PanelState {
   searching: boolean;
   /** The pack that opened the detail page. */
   detailId: string | undefined;
+  /** First body line of the detail page; the host clamps it to the body's real length. */
+  detailTop: number;
   /** A slug whose removal waits for `enter`; `esc` cancels it. */
   confirming: string | undefined;
+  /** The `i` draft while the install prompt is open. */
+  install: InstallDraft | undefined;
 }
 
 /** What a key asks the host to do; `none` is a redraw without an action. */
@@ -45,8 +59,10 @@ export type PanelEffect =
   | { kind: "close" }
   | { kind: "open"; slug: string }
   | { kind: "update"; slug: string }
+  | { kind: "updateAll" }
   | { kind: "toggle"; slug: string; enabled: boolean }
-  | { kind: "remove"; slug: string };
+  | { kind: "remove"; slug: string }
+  | { kind: "install"; source: string; prefix: string };
 
 /** A key plus its effect: the reducer returns both so the host runs one and draws the other. */
 export interface PanelStep {
@@ -57,6 +73,9 @@ export interface PanelStep {
 /** The longest filter the panel keeps; longer input is dropped rather than truncated mid-word. */
 export const FILTER_MAX_LENGTH = 48;
 
+/** The longest a single install field may grow; a pasted path is capped, not dropped. */
+export const INSTALL_MAX_LENGTH = 200;
+
 export function initialState(rows: readonly PanelRow[]): PanelState {
   return {
     rows,
@@ -66,8 +85,17 @@ export function initialState(rows: readonly PanelRow[]): PanelState {
     filter: "",
     searching: false,
     detailId: undefined,
+    detailTop: 0,
     confirming: undefined,
+    install: undefined,
   };
+}
+
+/** The page whose keys are live; one place decides it, so the table and the footer agree. */
+export function pageScope(state: PanelState): PageScope {
+  if (state.install !== undefined) return "install";
+  if (state.confirming !== undefined) return "confirmRemove";
+  return state.mode;
 }
 
 /** The rows the filter admits, in the order the store listed them. */
@@ -116,7 +144,12 @@ export function scrollToSelection(state: PanelState, height: number): PanelState
   return { ...state, top };
 }
 
-/** Bracketed paste wraps the payload in `\x1b[200~` … `\x1b[201~`; the filter wants the text. */
+/** Scroll the detail body by `delta` lines; the host clamps the result to the body's length. */
+export function scrollDetail(state: PanelState, delta: number): PanelState {
+  const next = Math.max(0, state.detailTop + delta);
+  return next === state.detailTop ? state : { ...state, detailTop: next };
+}
+
 /**
  * The bracketed-paste markers, built from a code point: a regex literal holding the raw
  * escape byte is what terminals send, and the linter refuses to keep one in source.
@@ -128,7 +161,7 @@ export function stripPaste(data: string): string {
   return data.replace(PASTE_MARKERS, "");
 }
 
-/** A printable run typed into the filter: control bytes and lone escapes never join it. */
+/** A printable run typed into a field: control bytes and lone escapes never join it. */
 function typedText(data: string): string | undefined {
   const text = stripPaste(data);
   if (text.length === 0) return undefined;
@@ -147,18 +180,33 @@ export function reduceListKey(state: PanelState, data: string): PanelStep {
 
   if (state.searching) return reduceSearchKey(state, data);
 
+  if (state.filter.length > 0 && matchesKey(data, "esc")) {
+    // The footer promises it, so it has to work: one key back to the whole market.
+    return {
+      state: reconcile({ ...state, filter: "" }, state.rows),
+      effect: { kind: "none" },
+    };
+  }
+
   if (matchesKey(data, "down")) return { state: moveCursor(state, 1), effect: { kind: "none" } };
   if (matchesKey(data, "up")) return { state: moveCursor(state, -1), effect: { kind: "none" } };
 
   const selected = selectedRow(state);
   if (matchesKey(data, "enter") && selected !== undefined) {
     return {
-      state: { ...state, mode: "detail", detailId: selected.slug },
+      state: { ...state, mode: "detail", detailId: selected.slug, detailTop: 0 },
       effect: { kind: "open", slug: selected.slug },
     };
   }
   if (matchesKey(data, "/")) {
     return { state: { ...state, searching: true, filter: "" }, effect: { kind: "none" } };
+  }
+  if (matchesKey(data, "shift+u")) return { state, effect: { kind: "updateAll" } };
+  if (matchesKey(data, "i")) {
+    return {
+      state: { ...state, install: { field: "source", source: "", prefix: "" } },
+      effect: { kind: "none" },
+    };
   }
   if (matchesKey(data, "u") && selected !== undefined) {
     return { state, effect: { kind: "update", slug: selected.slug } };
@@ -195,13 +243,56 @@ function reduceSearchKey(state: PanelState, data: string): PanelStep {
   };
 }
 
-/** The reducer for the detail page: `left` goes back, and every list action still works. */
+/**
+ * The reducer for the detail page: it owns its keys and forwards nothing. `up`/`down` scroll
+ * the body, `left`/`esc` go back, and no list action can fire from here — a `/` pressed on a
+ * detail page used to open an invisible search over a list the user cannot see.
+ */
 export function reduceDetailKey(state: PanelState, data: string): PanelStep {
   if (matchesKey(data, "alt+q")) return { state, effect: { kind: "close" } };
+  if (matchesKey(data, "down")) return { state: scrollDetail(state, 1), effect: { kind: "none" } };
+  if (matchesKey(data, "up")) return { state: scrollDetail(state, -1), effect: { kind: "none" } };
   if (matchesKey(data, "left") || matchesKey(data, "esc")) {
-    return { state: { ...state, mode: "list", detailId: undefined }, effect: { kind: "none" } };
+    return {
+      state: { ...state, mode: "list", detailId: undefined, detailTop: 0 },
+      effect: { kind: "none" },
+    };
   }
-  return reduceListKey(state, data);
+  return { state, effect: { kind: "none" } };
+}
+
+/** The reducer for the inline install prompt: two fields, `tab` between them, `enter` submits. */
+export function reduceInstallKey(state: PanelState, data: string): PanelStep {
+  const draft = state.install;
+  if (draft === undefined) return { state, effect: { kind: "none" } };
+  if (matchesKey(data, "alt+q")) return { state, effect: { kind: "close" } };
+  if (matchesKey(data, "esc"))
+    return { state: { ...state, install: undefined }, effect: { kind: "none" } };
+  if (matchesKey(data, "tab")) {
+    const field = draft.field === "source" ? "prefix" : "source";
+    return { state: { ...state, install: { ...draft, field } }, effect: { kind: "none" } };
+  }
+  if (matchesKey(data, "enter")) {
+    const source = draft.source.trim();
+    const prefix = draft.prefix.trim();
+    if (source.length === 0 || prefix.length === 0) return { state, effect: { kind: "none" } };
+    return { state: { ...state, install: undefined }, effect: { kind: "install", source, prefix } };
+  }
+  if (matchesKey(data, "backspace")) {
+    const value = draft[draft.field].slice(0, Math.max(0, draft[draft.field].length - 1));
+    return {
+      state: { ...state, install: { ...draft, [draft.field]: value } },
+      effect: { kind: "none" },
+    };
+  }
+  const text = typedText(data);
+  if (text === undefined) return { state, effect: { kind: "none" } };
+  const value = draft[draft.field];
+  if (value.length + text.length > INSTALL_MAX_LENGTH) return { state, effect: { kind: "none" } };
+  return {
+    state: { ...state, install: { ...draft, [draft.field]: value + text } },
+    effect: { kind: "none" },
+  };
 }
 
 /** The reducer for a pending removal: `enter` removes, `esc` cancels, alt+q still closes. */
@@ -218,9 +309,18 @@ export function reduceConfirmKey(state: PanelState, data: string): PanelStep {
   return { state, effect: { kind: "none" } };
 }
 
-/** The one entry point the component calls: it picks the page's reducer by state. */
+/**
+ * One entry point, one table: the page decides the reducer and nothing else may reach across.
+ * The old fallback — a detail page forwarding unknown keys to the list reducer — is what let a
+ * `/` open a search the user could not see and an arrow move a cursor hidden behind the page.
+ */
+const PAGE_REDUCERS: Record<PageScope, (state: PanelState, data: string) => PanelStep> = {
+  list: reduceListKey,
+  detail: reduceDetailKey,
+  confirmRemove: reduceConfirmKey,
+  install: reduceInstallKey,
+};
+
 export function reduceKey(state: PanelState, data: string): PanelStep {
-  if (state.confirming !== undefined) return reduceConfirmKey(state, data);
-  if (state.mode === "detail") return reduceDetailKey(state, data);
-  return reduceListKey(state, data);
+  return PAGE_REDUCERS[pageScope(state)](state, data);
 }

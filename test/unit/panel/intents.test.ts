@@ -197,9 +197,100 @@ describe("layout", () => {
         prompts: ["pm-execution-backlog"],
       },
       70,
+      { top: 0, height: 24 },
     ).join("\n");
     expect(detail).toContain("pm-execution-retro");
     expect(detail).toContain("pm-execution-backlog");
     expect(detail).toContain("claude-marketplace");
+  });
+});
+
+describe("list actions", () => {
+  it("clears the filter with esc and shows the whole market again", () => {
+    const rows = [row({ slug: "alpha" }), row({ slug: "beta", source: "other/repo" })];
+    const filtered = reconcile({ ...initialState(rows), filter: "beta", selectedId: "beta" }, rows);
+    const cleared = reduceKey(filtered, ESC).state;
+    expect(cleared.filter).toBe("");
+    expect(visibleRows(cleared).map((item) => item.slug)).toEqual(["alpha", "beta"]);
+    expect(cleared.selectedId).toBe("beta");
+  });
+
+  it("asks for one update of every pack on shift+u", () => {
+    expect(reduceKey(state(), "U").effect).toEqual({ kind: "updateAll" });
+    expect(reduceKey(state(), "u").effect).toEqual({ kind: "update", slug: "pm-execution" });
+  });
+
+  it("collects an install request in two fields and submits it with enter", () => {
+    let current = reduceKey(state(), "i").state;
+    expect(current.install).toEqual({ field: "source", source: "", prefix: "" });
+    for (const char of "phuryn/pm-skills") current = reduceKey(current, char).state;
+    current = reduceKey(current, "\t").state;
+    expect(current.install?.field).toBe("prefix");
+    for (const char of "pm") current = reduceKey(current, char).state;
+    const step = reduceKey(current, ENTER);
+    expect(step.effect).toEqual({ kind: "install", source: "phuryn/pm-skills", prefix: "pm" });
+    expect(step.state.install).toBeUndefined();
+  });
+
+  it("refuses an install with an empty field and cancels on esc", () => {
+    const draft: PanelState = {
+      ...state(),
+      install: { field: "prefix", source: "phuryn/pm-skills", prefix: "" },
+    };
+    expect(reduceKey(draft, ENTER).effect).toEqual({ kind: "none" });
+    expect(reduceKey(draft, ESC).state.install).toBeUndefined();
+  });
+
+  it("keeps a removal behind a confirmation", () => {
+    const asked = reduceKey(state(), "x").state;
+    expect(asked.confirming).toBe("pm-execution");
+    expect(reduceKey(asked, "u").effect).toEqual({ kind: "none" });
+    expect(reduceKey(asked, ENTER).effect).toEqual({ kind: "remove", slug: "pm-execution" });
+    expect(reduceKey(asked, ESC).state.confirming).toBeUndefined();
+  });
+});
+
+describe("detail page", () => {
+  it("owns its keys and forwards no row action to the list", () => {
+    const onDetail: PanelState = { ...state(), mode: "detail", detailId: "pm-execution" };
+    for (const key of ["u", "t", "x", "/", "i", "U"]) {
+      expect(reduceKey(onDetail, key).effect, key).toEqual({ kind: "none" });
+    }
+  });
+
+  it("scrolls its body and goes back to the row it came from", () => {
+    const onDetail: PanelState = {
+      ...state(),
+      mode: "detail",
+      detailId: "pm-execution",
+      detailTop: 4,
+    };
+    expect(reduceKey(onDetail, DOWN).state.detailTop).toBe(5);
+    expect(reduceKey(onDetail, UP).state.detailTop).toBe(3);
+    expect(reduceKey({ ...onDetail, detailTop: 0 }, UP).state.detailTop).toBe(0);
+    const back = reduceKey(onDetail, LEFT).state;
+    expect(back.mode).toBe("list");
+    expect(back.detailId).toBeUndefined();
+    expect(back.detailTop).toBe(0);
+    expect(back.selectedId).toBe("pm-execution");
+  });
+});
+
+describe("narrow frames", () => {
+  it("keeps every line inside 30 to 96 columns", () => {
+    for (const width of [30, 40, 70, 80, 96, 120]) {
+      for (const line of renderList(theme, state(), width, 24)) {
+        expect(visibleWidth(line), `${String(width)}: ${line}`).toBeLessThanOrEqual(width);
+      }
+      for (const line of renderRow(theme, row({ pin: "v1.2.3", enabled: false }), true, width)) {
+        expect(visibleWidth(line), `${String(width)}`).toBeLessThanOrEqual(width);
+      }
+    }
+  });
+
+  it("keeps the slug and the off tag on a narrow row", () => {
+    const lines = renderRow(theme, row({ enabled: false }), false, 30).join("\n");
+    expect(lines).toContain("pm-execution");
+    expect(lines).toContain("off");
   });
 });

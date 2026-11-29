@@ -9,35 +9,50 @@ import { verbList } from "../commands.ts";
 import { listPacks } from "../packs.ts";
 import { marketDir } from "../paths.ts";
 import { MarketPanel } from "./panel.ts";
+import type { PanelDataSource } from "./source.ts";
 import { marketSource } from "./source.ts";
 
 /** The widget slot this package owns; one line above the editor, replaced in place. */
 export const PANEL_WIDGET = "pi-market";
 
-type PanelContext = Pick<ExtensionCommandContext, "mode" | "hasUI" | "ui">;
+type PanelContext = Pick<ExtensionCommandContext, "mode" | "hasUI" | "ui" | "reload">;
+
+/** What a caller may hand in instead of the real market: a test drives the panel through this. */
+export interface OpenOptions {
+  source?: PanelDataSource;
+}
 
 /** Open the panel, or say why this surface cannot: the plain list still works everywhere else. */
-export async function openMarketPanel(ctx: PanelContext): Promise<void> {
+export async function openMarketPanel(ctx: PanelContext, options: OpenOptions = {}): Promise<void> {
   if (ctx.mode !== "tui" || !ctx.hasUI) {
     const result = await verbList();
     ctx.ui.notify(result.text, "info");
     return;
   }
+  // The widget shares the line under the overlay; hide it while the panel holds the screen.
+  ctx.ui.setWidget(PANEL_WIDGET, undefined);
+  let panel: MarketPanel | undefined;
   await ctx.ui.custom<void>(
-    (tui, theme, _keybindings, done) =>
-      new MarketPanel({
+    (tui, theme, _keybindings, done) => {
+      const opened = new MarketPanel({
         tui,
         theme,
         done: () => done(undefined),
-        source: marketSource(),
+        source: options.source ?? marketSource(),
         height: () => tui.terminal.rows - 2,
-      }),
+      });
+      panel = opened;
+      return opened;
+    },
     {
       overlay: true,
       overlayOptions: () => ({ width: "90%", maxHeight: "80%", margin: 1 }),
     },
   );
   await publishSummary(ctx.ui);
+  // The agent's view of the packs is stale after a mutation. The panel already reloaded its own
+  // rows, so this runs last and a failed reload is not worth an error line over the panel's work.
+  if (panel?.changed === true) await ctx.reload().catch(() => undefined);
 }
 
 /**

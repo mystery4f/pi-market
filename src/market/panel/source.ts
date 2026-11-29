@@ -6,7 +6,7 @@
  */
 
 import { join } from "node:path";
-import { verbDisable, verbEnable, verbRemove, verbUpdate } from "../commands.ts";
+import { verbDisable, verbEnable, verbInstall, verbRemove, verbUpdate } from "../commands.ts";
 import { findPack, listPacks, scanPackDir } from "../packs.ts";
 import { marketDir } from "../paths.ts";
 import { isEnabled } from "../state.ts";
@@ -20,6 +20,10 @@ export interface PanelDataSource {
   update(slug: string): Promise<string>;
   toggle(slug: string, enabled: boolean): Promise<string>;
   remove(slug: string): Promise<string>;
+  /** Update every installed pack; one line per pack, as the verb reports them. */
+  updateAll(): Promise<string>;
+  /** Install a new pack; the two answers the inline prompt collects are the whole request. */
+  install(source: string, prefix: string): Promise<string>;
 }
 
 /** The installed market root, as the panel's one source. */
@@ -75,6 +79,13 @@ export function marketSource(root: string = marketDir()): PanelDataSource {
 
     async remove(slug) {
       return (await verbRemove(slug)).text;
+    },
+    async updateAll() {
+      return (await verbUpdate()).text;
+    },
+
+    async install(source, prefix) {
+      return (await verbInstall({ source, prefix })).text;
     },
   };
 }

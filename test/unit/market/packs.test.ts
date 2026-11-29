@@ -81,4 +81,19 @@ describe("registry", () => {
       expect(found?.slug).toBe("pm-skills");
     });
   });
+
+  it("counts the artefacts of a disabled pack from its parked tree", async () => {
+    await withTempDir(async (dir) => {
+      await writeRegistryRecord(dir, record({ slug: "pm-skills" }));
+      // What `verbDisable` leaves behind: an empty generated tree and the real one beside it.
+      const parked = join(dir, "pm-skills", "generated.disabled");
+      await mkdir(join(parked, "skills", "pm-retro"), { recursive: true });
+      await writeFile(join(parked, "skills", "pm-retro", "SKILL.md"), "# Retro", "utf8");
+      await mkdir(join(parked, "prompts"), { recursive: true });
+      await writeFile(join(parked, "prompts", "pm-qna.md"), "# Qna", "utf8");
+
+      const result = await listPacks(dir);
+      expect(result.packs[0]).toMatchObject({ skills: ["pm-retro"], prompts: ["pm-qna"] });
+    });
+  });
 });

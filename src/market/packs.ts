@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { writeJson } from "./registry/json.ts";
+import { DISABLED_DIR, GENERATED_DIR } from "./state.ts";
 
 /** The one file the market keeps: what every pack was installed from, nothing derived. */
 export const REGISTRY_FILE = "market.json";
@@ -133,13 +134,24 @@ export async function removePackRecord(root: string, slug: string): Promise<bool
   return true;
 }
 
-/** What a pack directory currently holds. Missing directories read as empty, not as errors. */
+/**
+ * What a pack directory currently holds. A disabled pack keeps its trees in `generated.disabled`,
+ * outside the market package's globs, so the counts a reader sees do not change when the pack is
+ * switched off — an empty live tree is retried aside before the pack is called empty.
+ */
 export async function scanPackDir(
   packDir: string,
 ): Promise<{ skills: string[]; prompts: string[] }> {
+  const live = await readArtefacts(join(packDir, GENERATED_DIR));
+  if (live.skills.length > 0 || live.prompts.length > 0) return live;
+  return readArtefacts(join(packDir, DISABLED_DIR));
+}
+
+/** The skill and prompt names under one generated tree, missing directories reading empty. */
+async function readArtefacts(dir: string): Promise<{ skills: string[]; prompts: string[] }> {
   return {
-    skills: await directoryNames(join(packDir, "generated", "skills")),
-    prompts: (await fileNames(join(packDir, "generated", "prompts")))
+    skills: await directoryNames(join(dir, "skills")),
+    prompts: (await fileNames(join(dir, "prompts")))
       .filter((name) => name.endsWith(".md"))
       .map((name) => name.slice(0, -3)),
   };
