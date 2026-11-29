@@ -4,7 +4,6 @@
  * @author mystery4f <40482524+mystery4f@users.noreply.github.com>
  */
 
-import type { Theme } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it, vi } from "vitest";
 import type { PanelRow } from "../../../src/market/panel/model.ts";
@@ -12,14 +11,15 @@ import { openMarketPanel, PANEL_WIDGET } from "../../../src/market/panel/open.ts
 import { MarketPanel } from "../../../src/market/panel/panel.ts";
 import type { PackDetail } from "../../../src/market/panel/render.ts";
 import type { PanelDataSource } from "../../../src/market/panel/source.ts";
+import { stripAnsi, stubTheme } from "../../support/theme.ts";
 
-const theme = {
-  fg: (_color: string, text: string) => text,
-  bg: (_color: string, text: string) => text,
-  bold: (text: string) => text,
-} as unknown as Theme;
+const theme = stubTheme();
 
-const tui = { requestRender: () => undefined, terminal: { rows: 24 } };
+const tui = {
+  requestRender: () => undefined,
+  setFocus: () => undefined,
+  terminal: { rows: 24 },
+};
 
 const ESC = String.fromCharCode(27);
 const ENTER = String.fromCharCode(13);
@@ -141,9 +141,22 @@ describe("MarketPanel", () => {
 
     subject.handleInput(ENTER);
     await subject.settle();
-    const page = subject.render(70).join("\n");
-    expect(page).toContain("pm-execution-retro");
+    const page = stripAnsi(subject.render(70).join("\n"));
+    expect(page).toContain("claude-marketplace");
     expect(page).toContain("left back");
+    // The body is longer than a twelve-row frame, so the artefact names sit below the
+    // window and only scrolling reaches them; a page that never moved fails below.
+    let scrolled = 0;
+    while (
+      scrolled < 20 &&
+      !stripAnsi(subject.render(70).join("\n")).includes("pm-execution-retro")
+    ) {
+      subject.handleInput(DOWN);
+      await subject.settle();
+      scrolled += 1;
+    }
+    expect(scrolled).toBeGreaterThan(0);
+    expect(stripAnsi(subject.render(70).join("\n"))).toContain("pm-execution-retro");
 
     subject.handleInput(DOWN);
     subject.handleInput("/");
@@ -151,7 +164,7 @@ describe("MarketPanel", () => {
     expect(calls).toEqual([]);
     subject.handleInput(LEFT);
     await subject.settle();
-    expect(subject.render(70).join("\n")).toContain("enter open details");
+    expect(stripAnsi(subject.render(70).join("\n"))).toContain("enter open details");
   });
 
   it("draws inside the frame at every width it is given", async () => {

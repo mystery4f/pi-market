@@ -7,8 +7,9 @@
  */
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import type { Component, TUI } from "@earendil-works/pi-tui";
+import { type Component, type TUI, truncateToWidth } from "@earendil-works/pi-tui";
 import {
+  type InstallDraft,
   initialState,
   type PanelEffect,
   type PanelRow,
@@ -18,10 +19,12 @@ import {
   scrollToSelection,
 } from "./model.ts";
 import {
+  contentWidth,
   detailBodyLines,
   detailWindow,
   type PackDetail,
   renderDetail,
+  renderInstall,
   renderList,
   rowsPerWindow,
 } from "./render.ts";
@@ -31,7 +34,7 @@ import type { PanelDataSource } from "./source.ts";
 const REFRESH_MS = 3000;
 
 export interface MarketPanelOptions {
-  readonly tui: Pick<TUI, "requestRender">;
+  readonly tui: Pick<TUI, "requestRender" | "setFocus">;
   readonly theme: Theme;
   /** Called once when the panel should close; pi then disposes the component. */
   readonly done: () => void;
@@ -43,7 +46,7 @@ export interface MarketPanelOptions {
 }
 
 export class MarketPanel implements Component {
-  private readonly tui: Pick<TUI, "requestRender">;
+  private readonly tui: Pick<TUI, "requestRender" | "setFocus">;
   private readonly theme: Theme;
   private readonly done: () => void;
   private readonly source: PanelDataSource;
@@ -62,6 +65,8 @@ export class MarketPanel implements Component {
 
   /** Set once a verb has really changed the market, so the caller knows to reload once. */
   private mutated = false;
+  /** pi hands the keyboard only to the component it focused, so the panel claims it once. */
+  private ownsFocus = false;
   constructor(options: MarketPanelOptions) {
     this.tui = options.tui;
     this.theme = options.theme;
@@ -116,45 +121,58 @@ export class MarketPanel implements Component {
   render(width: number): string[] {
     this.width = Math.max(20, width);
     this.frameHeight = Math.max(8, this.height());
+    this.claimFocus();
+    if (this.state.install !== undefined) return this.installLines();
     return this.state.mode === "detail" ? this.detailLines() : this.listLines();
   }
 
-  /** Row lines plus the notice and the confirmation prompt, both above the footer. */
+  /** The install page: the draft the keys fill in, framed like the list. */
+  private installLines(): string[] {
+    const draft: InstallDraft | undefined = this.state.install;
+    if (draft === undefined) return this.listLines();
+    const inner = contentWidth(this.width);
+    return renderInstall(this.theme, draft, this.width, this.frameHeight, this.notes(inner));
+  }
+
+  /** Row lines, with the notice and the confirmation prompt handed to the frame. */
   private listLines(): string[] {
-    this.state = scrollToSelection(this.state, rowsPerWindow(this.width, this.frameHeight));
-    const lines = renderList(this.theme, this.state, this.width, this.frameHeight);
-    return this.annotate(lines);
+    const inner = contentWidth(this.width);
+    this.state = scrollToSelection(this.state, rowsPerWindow(inner, this.frameHeight));
+    return renderList(this.theme, this.state, this.width, this.frameHeight, this.notes(inner));
   }
 
   private detailLines(): string[] {
+    const inner = contentWidth(this.width);
     const row = this.detailRow();
     const detail = this.detail;
     if (row === undefined || detail === undefined) {
-      return this.annotate(renderList(this.theme, this.state, this.width, this.frameHeight));
+      return renderList(this.theme, this.state, this.width, this.frameHeight, this.notes(inner));
     }
     // Clamp the scroll against the body about to be drawn, so a reload that shortened the page
     // cannot leave it sitting past its end.
     const window = detailWindow(this.frameHeight);
-    const scrollable = Math.max(0, detailBodyLines(this.theme, row, detail, this.width).length - 1);
+    const scrollable = Math.max(0, detailBodyLines(this.theme, row, detail, inner).length - 1);
     const top = Math.min(this.state.detailTop, Math.max(0, scrollable - window));
     if (top !== this.state.detailTop) this.state = { ...this.state, detailTop: top };
-    return this.annotate(
-      renderDetail(this.theme, row, detail, this.width, { top, height: this.frameHeight }),
+    return renderDetail(
+      this.theme,
+      row,
+      detail,
+      this.width,
+      { top, height: this.frameHeight },
+      this.notes(inner),
     );
   }
 
-  /** Put the notice and the pending removal just above the footer line. */
-  private annotate(lines: string[]): string[] {
+  /** The notice and the pending removal, cut to one line each above the footer. */
+  private notes(inner: number): string[] {
     const extra: string[] = [];
+    const cut = (text: string): string => truncateToWidth(text, inner, "…", false);
     if (this.state.confirming !== undefined) {
-      extra.push(
-        this.theme.fg("warning", `remove ${this.state.confirming}? enter confirms · esc cancels`),
-      );
+      extra.push(this.theme.fg("warning", cut(`remove ${this.state.confirming}?`)));
     }
-    if (this.notice !== undefined) extra.push(this.theme.fg("dim", this.notice));
-    if (extra.length === 0) return lines;
-    const last = lines.at(-1);
-    return last === undefined ? extra : [...lines.slice(0, -1), ...extra, last];
+    if (this.notice !== undefined) extra.push(this.theme.fg("dim", cut(this.notice)));
+    return extra;
   }
 
   private detailRow(): PanelRow | undefined {
@@ -165,6 +183,17 @@ export class MarketPanel implements Component {
 
   private paint(): void {
     this.tui.requestRender();
+  }
+
+  /**
+   * pi focuses an overlay only when it is already visible when the overlay is shown, so a panel
+   * created before its first frame can sit on screen while the editor keeps the keyboard. Claim
+   * focus again on every frame; a no-op once we hold it.
+   */
+  private claimFocus(): void {
+    if (this.ownsFocus) return;
+    this.ownsFocus = true;
+    this.tui.setFocus(this);
   }
 
   private enqueue(work: () => Promise<void>): void {

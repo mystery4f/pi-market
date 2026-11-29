@@ -4,6 +4,8 @@
  *
  * @author mystery4f <40482524+mystery4f@users.noreply.github.com>
  */
+import { rawKeyHint } from "@earendil-works/pi-coding-agent";
+
 export type PanelScope = "all" | "list" | "detail" | "confirmRemove" | "install";
 
 /** What the footer knows about the page, so a key that cannot act is not offered. */
@@ -46,11 +48,34 @@ export const KEY_MAP: readonly KeyMapEntry[] = [
   { key: "esc", label: "cancel", scope: "install" },
 ];
 
-/** The footer for the current page, derived from the map, e.g. `alt+q close · down next`. */
-export function footerFor(scope: PanelScope, options: FooterOptions = {}): string {
-  const shown = KEY_MAP.filter((entry) => {
+/** The entries the footer offers on the current page, in map order. */
+export function footerEntries(
+  scope: PanelScope,
+  options: FooterOptions = {},
+): readonly KeyMapEntry[] {
+  return KEY_MAP.filter((entry) => {
     if (entry.scope !== scope && entry.scope !== "all") return false;
     return entry.when === undefined || entry.when(options);
   });
-  return shown.map((entry) => `${entry.key} ${entry.label}`).join(" · ");
+}
+
+/**
+ * The footer for the current page, formatted by pi's own hint helper so the key text matches every
+ * other dialog (`option` instead of `alt` on a Mac), e.g. `alt+q close · down next`.
+ */
+/** The footer pieces, one per visible key, formatted by pi's own hint helper. */
+export function footerHints(scope: PanelScope, options: FooterOptions = {}): readonly string[] {
+  return footerEntries(scope, options).map((entry) => rawKeyHint(entry.key, entry.label));
+}
+
+/**
+ * The footer for the current page, formatted by pi's own hint helper so the key text matches every
+ * other dialog (`option` instead of `alt` on a Mac), e.g. `alt+q close · down next`.
+ */
+export function footerFor(
+  scope: PanelScope,
+  options: FooterOptions = {},
+  separator = " · ",
+): string {
+  return footerHints(scope, options).join(separator);
 }

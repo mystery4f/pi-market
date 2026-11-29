@@ -46,6 +46,8 @@ export async function openMarketPanel(ctx: PanelContext, options: OpenOptions = 
     },
     {
       overlay: true,
+      // While the panel holds the screen the editor is not the thing the reader is working on.
+      blocked: { kind: "question", message: "browsing market packs" },
       overlayOptions: () => ({ width: "90%", maxHeight: "80%", margin: 1 }),
     },
   );

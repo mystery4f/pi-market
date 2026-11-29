@@ -1,4 +1,3 @@
-import type { Theme } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import {
@@ -13,13 +12,9 @@ import {
   visibleRows,
 } from "../../../src/market/panel/model.ts";
 import { renderDetail, renderList, renderRow } from "../../../src/market/panel/render.ts";
+import { stubTheme } from "../../support/theme.ts";
 
-/** The theme is only a text pass-through here: the layout is what these tests are about. */
-const theme = {
-  fg: (_color: string, text: string) => text,
-  bg: (_color: string, text: string) => text,
-  bold: (text: string) => text,
-} as unknown as Theme;
+const theme = stubTheme();
 
 /** Raw terminal data, spelled by code point so the file stays free of control bytes. */
 const ESC = String.fromCharCode(27);
