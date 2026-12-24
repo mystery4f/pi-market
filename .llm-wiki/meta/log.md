@@ -17,3 +17,9 @@
 ## [2026-11-29T17:31:27.569Z] retro
 - slug: "pi-overlay-focus-only-when-visible", title: "pi focuses an overlay only if it is already visible", category: "uncategorized"
 
+## [2026-12-24T07:09:04.282Z] observe
+- slug: "obs-2026-12-24-pi-market-安装-aihead-orchestrator-失败根因-插件名大写误杀", title: "pi-market 安装 AiHead-Orchestrator 失败根因（插件名大写误杀）", relevance: "high"
+
+## [2026-12-24T07:37:09.059Z] observe
+- slug: "obs-2026-12-24-pi-market-多行-frontmatter-被压成一行导致技能被-pi-丢弃", title: "pi-market 多行 frontmatter 被压成一行导致技能被 pi 丢弃", relevance: "high"
+

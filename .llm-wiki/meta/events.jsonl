@@ -3,3 +3,5 @@
 {"slug":"pi-tui-text-drops-blank-lines","title":"pi-tui Text renders nothing for a blank string","category":"uncategorized","timestamp":"2026-11-29T17:31:26.668Z","kind":"retro"}
 {"slug":"pi-theme-bg-nesting-resets","title":"pi theme.bg ends with 49, so nested backgrounds cancel the outer one","category":"uncategorized","timestamp":"2026-11-29T17:31:27.095Z","kind":"retro"}
 {"slug":"pi-overlay-focus-only-when-visible","title":"pi focuses an overlay only if it is already visible","category":"uncategorized","timestamp":"2026-11-29T17:31:27.569Z","kind":"retro"}
+{"slug":"obs-2026-12-24-pi-market-安装-aihead-orchestrator-失败根因-插件名大写误杀","title":"pi-market 安装 AiHead-Orchestrator 失败根因（插件名大写误杀）","relevance":"high","timestamp":"2026-12-24T07:09:04.282Z","kind":"observe"}
+{"slug":"obs-2026-12-24-pi-market-多行-frontmatter-被压成一行导致技能被-pi-丢弃","title":"pi-market 多行 frontmatter 被压成一行导致技能被 pi 丢弃","relevance":"high","timestamp":"2026-12-24T07:37:09.059Z","kind":"observe"}

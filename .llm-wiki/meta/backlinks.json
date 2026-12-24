@@ -1,5 +1,7 @@
 {
   "sources/live-key-probe-can-delete-real-market-state": [],
+  "sources/obs-2026-12-24-pi-market-多行-frontmatter-被压成一行导致技能被-pi-丢弃": [],
+  "sources/obs-2026-12-24-pi-market-安装-aihead-orchestrator-失败根因-插件名大写误杀": [],
   "sources/pi-overlay-focus-only-when-visible": [],
   "sources/pi-theme-bg-nesting-resets": [],
   "sources/pi-tui-text-drops-blank-lines": []

@@ -3,15 +3,31 @@
   "vaultId": "df0884fd-1d8c-4d98-8617-b59c4dd760e9",
   "entries": {
     "documents/evidence/sources/live-key-probe-can-delete-real-market-state.md": {
-      "sourcePath": "C:\\Users\\10781\\.pi\\agent\\git\\github.com\\mystery4f\\pi-market\\.llm-wiki\\wiki\\sources\\live-key-probe-can-delete-real-market-state.md",
+      "sourcePath": "C:\\Users\\Administrator\\.pi\\agent\\git\\github.com\\mystery4f\\pi-market\\.llm-wiki\\wiki\\sources\\live-key-probe-can-delete-real-market-state.md",
       "vaultId": "df0884fd-1d8c-4d98-8617-b59c4dd760e9",
       "pageId": "sources/live-key-probe-can-delete-real-market-state",
       "contentHash": "c96273623553926f87314fe5a042eb2effce8d9b9332c1b72164575ef502325d",
       "role": "evidence",
       "type": "source"
     },
+    "documents/evidence/sources/obs-2026-12-24-pi-market-多行-frontmatter-被压成一行导致技能被-pi-丢弃.md": {
+      "sourcePath": "C:\\Users\\Administrator\\.pi\\agent\\git\\github.com\\mystery4f\\pi-market\\.llm-wiki\\wiki\\sources\\obs-2026-12-24-pi-market-多行-frontmatter-被压成一行导致技能被-pi-丢弃.md",
+      "vaultId": "df0884fd-1d8c-4d98-8617-b59c4dd760e9",
+      "pageId": "sources/obs-2026-12-24-pi-market-多行-frontmatter-被压成一行导致技能被-pi-丢弃",
+      "contentHash": "5efcdfa991a7adca52bbee6fa48081a9178beb1dca124ee70a146b152748ea94",
+      "role": "evidence",
+      "type": "source"
+    },
+    "documents/evidence/sources/obs-2026-12-24-pi-market-安装-aihead-orchestrator-失败根因-插件名大写误杀.md": {
+      "sourcePath": "C:\\Users\\Administrator\\.pi\\agent\\git\\github.com\\mystery4f\\pi-market\\.llm-wiki\\wiki\\sources\\obs-2026-12-24-pi-market-安装-aihead-orchestrator-失败根因-插件名大写误杀.md",
+      "vaultId": "df0884fd-1d8c-4d98-8617-b59c4dd760e9",
+      "pageId": "sources/obs-2026-12-24-pi-market-安装-aihead-orchestrator-失败根因-插件名大写误杀",
+      "contentHash": "c4da3428a3ffa10ed8b09b98653284e47a6f9620a911eba9d1041668fa7054a8",
+      "role": "evidence",
+      "type": "source"
+    },
     "documents/evidence/sources/pi-overlay-focus-only-when-visible.md": {
-      "sourcePath": "C:\\Users\\10781\\.pi\\agent\\git\\github.com\\mystery4f\\pi-market\\.llm-wiki\\wiki\\sources\\pi-overlay-focus-only-when-visible.md",
+      "sourcePath": "C:\\Users\\Administrator\\.pi\\agent\\git\\github.com\\mystery4f\\pi-market\\.llm-wiki\\wiki\\sources\\pi-overlay-focus-only-when-visible.md",
       "vaultId": "df0884fd-1d8c-4d98-8617-b59c4dd760e9",
       "pageId": "sources/pi-overlay-focus-only-when-visible",
       "contentHash": "f1d88a91d85aa2bea0994163e37736438384922bc2e10d3d18b9d9500fae204b",
@@ -19,7 +35,7 @@
       "type": "source"
     },
     "documents/evidence/sources/pi-theme-bg-nesting-resets.md": {
-      "sourcePath": "C:\\Users\\10781\\.pi\\agent\\git\\github.com\\mystery4f\\pi-market\\.llm-wiki\\wiki\\sources\\pi-theme-bg-nesting-resets.md",
+      "sourcePath": "C:\\Users\\Administrator\\.pi\\agent\\git\\github.com\\mystery4f\\pi-market\\.llm-wiki\\wiki\\sources\\pi-theme-bg-nesting-resets.md",
       "vaultId": "df0884fd-1d8c-4d98-8617-b59c4dd760e9",
       "pageId": "sources/pi-theme-bg-nesting-resets",
       "contentHash": "6b77c36c503f1222a05e541bed75ba4aa7fcab4afe8824fc1b6c8f81a7772889",
@@ -27,7 +43,7 @@
       "type": "source"
     },
     "documents/evidence/sources/pi-tui-text-drops-blank-lines.md": {
-      "sourcePath": "C:\\Users\\10781\\.pi\\agent\\git\\github.com\\mystery4f\\pi-market\\.llm-wiki\\wiki\\sources\\pi-tui-text-drops-blank-lines.md",
+      "sourcePath": "C:\\Users\\Administrator\\.pi\\agent\\git\\github.com\\mystery4f\\pi-market\\.llm-wiki\\wiki\\sources\\pi-tui-text-drops-blank-lines.md",
       "vaultId": "df0884fd-1d8c-4d98-8617-b59c4dd760e9",
       "pageId": "sources/pi-tui-text-drops-blank-lines",
       "contentHash": "3e07ac7c0bd7e6f54a23a47c15f5e10b279cb4303dba0ae422706229470f90eb",

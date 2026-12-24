@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "last_updated": "2026-11-29T17:31:33.723Z",
+  "last_updated": "2026-12-24T07:37:09.062Z",
   "pages": {
     "sources/live-key-probe-can-delete-real-market-state": {
       "type": "source",
@@ -9,6 +9,41 @@
       "slug": "live-key-probe-can-delete-real-market-state",
       "created": "2026-11-29",
       "updated": "2026-11-29"
+    },
+    "sources/obs-2026-12-24-pi-market-多行-frontmatter-被压成一行导致技能被-pi-丢弃": {
+      "type": "source",
+      "title": "Observation: pi-market 多行 frontmatter 被压成一行导致技能被 pi 丢弃",
+      "tags": [
+        "pi-market",
+        "frontmatter",
+        "yaml",
+        "skills"
+      ],
+      "status": "observation",
+      "slug": "obs-2026-12-24-pi-market-多行-frontmatter-被压成一行导致技能被-pi-丢弃",
+      "relevance": "high",
+      "observed_at": "2026-12-24T07:37:09.057Z",
+      "source_context": "pi-market 安装 AiHead-Orchestrator skills 排查",
+      "created": "2026-12-24",
+      "updated": "2026-12-24"
+    },
+    "sources/obs-2026-12-24-pi-market-安装-aihead-orchestrator-失败根因-插件名大写误杀": {
+      "type": "source",
+      "title": "Observation: pi-market 安装 AiHead-Orchestrator 失败根因（插件名大写误杀）",
+      "tags": [
+        "pi-market",
+        "aihead",
+        "skills",
+        "segmentProblem",
+        "bug"
+      ],
+      "status": "observation",
+      "slug": "obs-2026-12-24-pi-market-安装-aihead-orchestrator-失败根因-插件名大写误杀",
+      "relevance": "high",
+      "observed_at": "2026-12-24T07:09:04.278Z",
+      "source_context": "排查 pi-market 无法安装 AiHead-Orchestrator skills",
+      "created": "2026-12-24",
+      "updated": "2026-12-24"
     },
     "sources/pi-overlay-focus-only-when-visible": {
       "type": "source",
