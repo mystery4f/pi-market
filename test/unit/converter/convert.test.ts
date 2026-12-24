@@ -213,6 +213,82 @@ describe("convert", () => {
     });
   });
 
+  it("converts lowercase entries even when the plugin name has uppercase letters", async () => {
+    await withTempDir(async (dir) => {
+      const skillDir = join(dir, "source", "skills", "aihead");
+      await mkdir(skillDir, { recursive: true });
+      await writeFile(
+        join(skillDir, "SKILL.md"),
+        ["---", "description: Coordinate agents", "---", "", "Do it.", ""].join("\n"),
+        "utf8",
+      );
+      const model: SourceModel = {
+        adapter: "bare-skills",
+        root: join(dir, "source"),
+        notes: [],
+        plugins: [
+          {
+            name: "AiHead-Orchestrator",
+            skills: [{ name: "aihead", dir: skillDir }],
+            commands: [],
+          },
+        ],
+      };
+      const result = await convert(model, {
+        prefix: "aihead",
+        skillsDir: join(dir, "pack", "generated", "skills"),
+        promptsDir: join(dir, "pack", "generated", "prompts"),
+      });
+      expect(result.errors).toEqual([]);
+      expect(result.skills.map((skill) => skill.name)).toEqual(["aihead-aihead"]);
+    });
+  });
+
+  it("preserves multi-line metadata blocks in converted SKILL.md frontmatter", async () => {
+    await withTempDir(async (dir) => {
+      const skillDir = join(dir, "source", "skills", "aihead");
+      await mkdir(skillDir, { recursive: true });
+      await writeFile(
+        join(skillDir, "SKILL.md"),
+        [
+          "---",
+          "name: aihead",
+          'description: "Coordinate agents"',
+          "metadata:",
+          "  opencode/autoinvoke: false",
+          "---",
+          "",
+          "Do it.",
+          "",
+        ].join("\n"),
+        "utf8",
+      );
+      const model: SourceModel = {
+        adapter: "bare-skills",
+        root: join(dir, "source"),
+        notes: [],
+        plugins: [
+          {
+            name: "AiHead-Orchestrator",
+            skills: [{ name: "aihead", dir: skillDir }],
+            commands: [],
+          },
+        ],
+      };
+      const result = await convert(model, {
+        prefix: "ah",
+        skillsDir: join(dir, "pack", "generated", "skills"),
+        promptsDir: join(dir, "pack", "generated", "prompts"),
+      });
+      expect(result.errors).toEqual([]);
+      const written = await readFile(
+        join(dir, "pack", "generated", "skills", "ah-aihead", "SKILL.md"),
+        "utf8",
+      );
+      expect(written).toContain("metadata:\n  opencode/autoinvoke: false\n");
+    });
+  });
+
   it("carries the adapter notes into the error list", async () => {
     await withTempDir(async (dir) => {
       const model = await writeSource(dir);

@@ -113,7 +113,8 @@ async function convertSkill(
   errors: ConvertError[],
 ): Promise<ConvertedSkill | undefined> {
   const source = `${plugin.name}/${skill.name}`;
-  const problem = segmentProblem(skill.name) ?? segmentProblem(plugin.name);
+  // plugin.name is only a grouping key; it never enters the artifact name.
+  const problem = segmentProblem(skill.name);
   if (problem) {
     errors.push({ source, message: `name ${problem}` });
     return undefined;
@@ -173,7 +174,7 @@ async function convertCommand(
   errors: ConvertError[],
 ): Promise<ConvertedCommand | undefined> {
   const source = `${plugin.name}/${command.name}`;
-  const problem = segmentProblem(command.name) ?? segmentProblem(plugin.name);
+  const problem = segmentProblem(command.name);
   if (problem) {
     errors.push({ source, message: `name ${problem}` });
     return undefined;

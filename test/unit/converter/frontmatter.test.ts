@@ -58,6 +58,13 @@ describe("joinFrontmatter", () => {
   it("writes a body with no frontmatter as-is", () => {
     expect(joinFrontmatter([], "# Only body")).toBe("# Only body\n");
   });
+
+  it("keeps an indented block under an empty key value", () => {
+    const input =
+      "---\nname: aihead\nmetadata:\n  opencode/autoinvoke: false\n  nested:\n    deep: yes\n---\n\nbody\n";
+    const document = splitFrontmatter(input);
+    expect(joinFrontmatter(document.fields, document.body)).toBe(input);
+  });
 });
 
 describe("detectTombstone", () => {

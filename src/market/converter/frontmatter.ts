@@ -22,7 +22,7 @@ export function splitFrontmatter(text: string): SplitDocument {
   let value: string[] = [];
 
   const flush = () => {
-    if (key !== undefined) fields.push([key, value.join("\n").trim()]);
+    if (key !== undefined) fields.push([key, value.join("\n").trimEnd()]);
     key = undefined;
     value = [];
   };
@@ -46,7 +46,9 @@ export function splitFrontmatter(text: string): SplitDocument {
 /** Frontmatter and body back into one file, with a trailing newline. */
 export function joinFrontmatter(fields: readonly [string, string][], body: string): string {
   if (fields.length === 0) return body.endsWith("\n") ? body : `${body}\n`;
-  const block = fields.map(([key, value]) => `${key}: ${value}`).join("\n");
+  const block = fields
+    .map(([key, value]) => (value.startsWith("\n") ? `${key}:${value}` : `${key}: ${value}`))
+    .join("\n");
   const trimmed = body.replace(/^\n+/, "");
   return `---\n${block}\n---\n\n${trimmed.endsWith("\n") ? trimmed : `${trimmed}\n`}`;
 }
