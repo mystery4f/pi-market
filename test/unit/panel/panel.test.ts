@@ -177,6 +177,100 @@ describe("MarketPanel", () => {
       }
     }
   });
+
+  it("shows an updating notice on the first frame after u and shift+u", async () => {
+    const gates: Array<() => void> = [];
+    const { source } = fakeSource();
+    source.update = async () => {
+      await new Promise<void>((resolve) => gates.push(resolve));
+      return "updated";
+    };
+    source.updateAll = async () => {
+      await new Promise<void>((resolve) => gates.push(resolve));
+      return "updated all";
+    };
+    const subject = panel(source);
+    await subject.settle();
+
+    subject.handleInput("u");
+    expect(stripAnsi(subject.render(80).join("\n"))).toContain("Updating pm-execution");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    gates.shift()?.();
+    await subject.settle();
+
+    subject.handleInput("U");
+    expect(stripAnsi(subject.render(80).join("\n"))).toContain("Updating all packs");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    gates.shift()?.();
+    await subject.settle();
+  });
+
+  it("draws a multi-line update result as separate lines without cutting them", async () => {
+    const { source } = fakeSource();
+    source.updateAll = async () =>
+      "phuryn-pm-skills: 98bb679 → aaaaaaa\npank85-aihead-orchestrator: 705c908 → bbbbbbb";
+    const subject = panel(source);
+    await subject.settle();
+    subject.handleInput("U");
+    await subject.settle();
+    const lines = subject.render(80).map(stripAnsi);
+    expect(lines.some((line) => line.includes("phuryn-pm-skills: 98bb679 → aaaaaaa"))).toBe(true);
+    expect(
+      lines.some((line) => line.includes("pank85-aihead-orchestrator: 705c908 → bbbbbbb")),
+    ).toBe(true);
+    expect(lines.every((line) => !line.includes("\n"))).toBe(true);
+  });
+
+  it("closes on raw ESC+q from every page and while an update is pending", async () => {
+    const rawClose = `${ESC}q`;
+    for (const page of ["list", "detail", "confirmRemove", "install"] as const) {
+      const done = vi.fn();
+      const { source } = fakeSource();
+      const subject = new MarketPanel({
+        tui,
+        theme,
+        done,
+        source,
+        height: () => 24,
+        refreshMs: 0,
+      });
+      await subject.settle();
+      if (page === "detail") {
+        subject.handleInput(ENTER);
+        await subject.settle();
+      }
+      if (page === "confirmRemove") subject.handleInput("x");
+      if (page === "install") subject.handleInput("i");
+      subject.handleInput(rawClose);
+      expect(done, page).toHaveBeenCalledTimes(1);
+    }
+
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const done = vi.fn();
+    const { source } = fakeSource();
+    source.update = async () => {
+      await gate;
+      return "updated";
+    };
+    const subject = new MarketPanel({
+      tui,
+      theme,
+      done,
+      source,
+      height: () => 24,
+      refreshMs: 0,
+    });
+    await subject.settle();
+    subject.handleInput("u");
+    subject.handleInput(rawClose);
+    expect(done).toHaveBeenCalledTimes(1);
+    release?.();
+    await subject.settle();
+    expect(done).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("openMarketPanel", () => {

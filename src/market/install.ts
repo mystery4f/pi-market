@@ -18,7 +18,7 @@ export function slugFor(source: string): string {
   const segments = withoutRef.split(/[/\\]/).filter((part) => part.length > 0);
   const isPath =
     withoutRef.includes("\\") || withoutRef.startsWith("/") || /^[a-zA-Z]:/.test(withoutRef);
-  const last = isPath ? basename(withoutRef) : segments.slice(-2).join("-");
+  const last = isPath ? (segments.at(-1) ?? "") : segments.slice(-2).join("-");
   return foldSegment(last.length === 0 ? basename(withoutRef) : last);
 }
 

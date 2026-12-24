@@ -8,6 +8,7 @@
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { type Component, type TUI, truncateToWidth } from "@earendil-works/pi-tui";
+import { log } from "../log.ts";
 import {
   type InstallDraft,
   initialState,
@@ -67,6 +68,8 @@ export class MarketPanel implements Component {
   private mutated = false;
   /** pi hands the keyboard only to the component it focused, so the panel claims it once. */
   private ownsFocus = false;
+  /** Set once the overlay has been closed, so a late async result cannot draw or close twice. */
+  private closed = false;
   constructor(options: MarketPanelOptions) {
     this.tui = options.tui;
     this.theme = options.theme;
@@ -110,8 +113,15 @@ export class MarketPanel implements Component {
   }
 
   handleInput(data: string): void {
+    if (this.closed) return;
     const step = reduceKey(this.state, data);
     this.state = step.state;
+    if (step.effect.kind === "close") {
+      this.close();
+      return;
+    }
+    if (step.effect.kind === "update") this.notice = `Updating ${step.effect.slug}…`;
+    if (step.effect.kind === "updateAll") this.notice = "Updating all packs…";
     this.paint();
     if (step.effect.kind === "none") return;
     this.enqueue(() => this.run(step.effect));
@@ -137,8 +147,12 @@ export class MarketPanel implements Component {
   /** Row lines, with the notice and the confirmation prompt handed to the frame. */
   private listLines(): string[] {
     const inner = contentWidth(this.width);
-    this.state = scrollToSelection(this.state, rowsPerWindow(inner, this.frameHeight));
-    return renderList(this.theme, this.state, this.width, this.frameHeight, this.notes(inner));
+    const notes = this.notes(inner);
+    this.state = scrollToSelection(
+      this.state,
+      rowsPerWindow(inner, this.frameHeight, notes.length),
+    );
+    return renderList(this.theme, this.state, this.width, this.frameHeight, notes);
   }
 
   private detailLines(): string[] {
@@ -164,14 +178,18 @@ export class MarketPanel implements Component {
     );
   }
 
-  /** The notice and the pending removal, cut to one line each above the footer. */
+  /** The notice and the pending removal, one frame line per source line above the footer. */
   private notes(inner: number): string[] {
     const extra: string[] = [];
     const cut = (text: string): string => truncateToWidth(text, inner, "…", false);
     if (this.state.confirming !== undefined) {
       extra.push(this.theme.fg("warning", cut(`remove ${this.state.confirming}?`)));
     }
-    if (this.notice !== undefined) extra.push(this.theme.fg("dim", cut(this.notice)));
+    if (this.notice !== undefined) {
+      for (const line of this.notice.split("\n")) {
+        extra.push(this.theme.fg("dim", cut(line)));
+      }
+    }
     return extra;
   }
 
@@ -182,7 +200,17 @@ export class MarketPanel implements Component {
   }
 
   private paint(): void {
+    if (this.closed) return;
     this.tui.requestRender();
+  }
+
+  /** Close once, immediately: an in-flight update must never hold the overlay open. */
+  private close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    log.info("panel close", {});
+    this.dispose();
+    this.done();
   }
 
   /**
@@ -215,24 +243,29 @@ export class MarketPanel implements Component {
   private async run(effect: PanelEffect): Promise<void> {
     switch (effect.kind) {
       case "close":
-        this.dispose();
-        this.done();
+        this.close();
         return;
       case "open":
         this.detail = await this.source.detail(effect.slug);
         this.paint();
         return;
       case "update":
-        await this.act(() => this.source.update(effect.slug));
+        await this.act(() => this.source.update(effect.slug), {
+          logEvent: "panel update",
+          logFields: { slug: effect.slug },
+        });
         return;
       case "toggle":
         await this.act(() => this.source.toggle(effect.slug, effect.enabled));
         return;
       case "remove":
-        await this.act(() => this.source.remove(effect.slug), "list");
+        await this.act(() => this.source.remove(effect.slug), { backToList: "list" });
         return;
       case "updateAll":
-        await this.act(() => this.source.updateAll());
+        await this.act(() => this.source.updateAll(), {
+          logEvent: "panel update",
+          logFields: { all: true },
+        });
         return;
       case "install":
         await this.act(() => this.source.install(effect.source, effect.prefix));
@@ -243,16 +276,30 @@ export class MarketPanel implements Component {
   }
 
   /** Run one change, say what it did, and reload so the row tells the truth again. */
-  private async act(change: () => Promise<string>, backToList?: "list"): Promise<void> {
+  private async act(
+    change: () => Promise<string>,
+    options: {
+      backToList?: "list";
+      logEvent?: string;
+      logFields?: Record<string, unknown>;
+    } = {},
+  ): Promise<void> {
+    const fields = options.logFields ?? {};
+    if (options.logEvent !== undefined) log.info(`${options.logEvent} start`, fields);
     try {
       this.notice = await change();
       this.mutated = true;
+      if (options.logEvent !== undefined)
+        log.info(`${options.logEvent} end`, { ...fields, ok: true });
+      this.paint();
     } catch (error) {
       this.notice = (error as Error).message;
+      if (options.logEvent !== undefined)
+        log.warn(`${options.logEvent} end`, { ...fields, ok: false, message: this.notice });
       this.paint();
       return;
     }
-    if (backToList === "list") {
+    if (options.backToList === "list") {
       this.state = { ...this.state, mode: "list", detailId: undefined };
     }
     await this.reload();

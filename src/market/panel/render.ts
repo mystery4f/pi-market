@@ -87,9 +87,9 @@ export function layoutFor(width: number): PanelLayout {
 }
 
 /** How many rows a frame of `height` lines holds; the scroll and the draw must agree on it. */
-export function rowsPerWindow(width: number, height: number): number {
+export function rowsPerWindow(width: number, height: number, notes = 0): number {
   const perRow = layoutFor(width).showMeta ? 2 : 1;
-  const room = Math.max(1, height - CARD_CHROME - LIST_CHROME);
+  const room = Math.max(1, height - CARD_CHROME - LIST_CHROME - notes);
   return Math.max(1, Math.floor(room / perRow));
 }
 
@@ -305,7 +305,7 @@ export function renderInstall(
     field("source", draft.source),
     field("prefix", draft.prefix),
     "",
-    ...notes.map((note) => cut(note, inner)),
+    ...notes,
     footerLine(theme, "install", {}, inner),
   ];
   return card(theme, lines, width, height);
@@ -324,13 +324,13 @@ export function renderList(
   if (shown.length === 0) {
     lines.push(...renderEmpty(theme, state));
   } else {
-    const room = rowsPerWindow(inner, height);
+    const room = rowsPerWindow(inner, height, notes.length);
     for (const row of shown.slice(state.top, state.top + room)) {
       lines.push(...renderRow(theme, row, row.slug === state.selectedId, inner));
     }
   }
   lines.push("");
-  for (const note of notes) lines.push(cut(note, inner));
+  for (const note of notes) lines.push(note);
   const scope: PanelScope = state.confirming === undefined ? "list" : "confirmRemove";
   lines.push(footerLine(theme, scope, { filter: state.filter.length > 0 }, inner));
   return card(theme, lines, width, height);
@@ -447,6 +447,6 @@ export function renderDetail(
   const top = Math.min(Math.max(0, viewport.top), Math.max(0, rest.length - window));
   const shown = rest.slice(top, top + window);
   const footer = footerLine(theme, "detail", {}, inner);
-  const tail = [...notes.map((note) => cut(note, inner)), footer];
+  const tail = [...notes, footer];
   return card(theme, [title, ...shown, ...tail], width, viewport.height);
 }
