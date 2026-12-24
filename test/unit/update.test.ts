@@ -8,7 +8,7 @@ import type { PackRecord } from "../../src/market/packs.ts";
 import { SettingsStore } from "../../src/market/registry/settings.ts";
 import { updatePack } from "../../src/market/update.ts";
 import { withTempDir } from "../support/fixtures.ts";
-import { writeMarketplace } from "../support/source-fixtures.ts";
+import { skillMd, writeMarketplace } from "../support/source-fixtures.ts";
 
 const run = promisify(execFile);
 
@@ -42,7 +42,7 @@ async function installFixture(dir: string, source: string): Promise<PackRecord> 
 async function addExtraSkill(sourceDir: string): Promise<void> {
   const extra = join(sourceDir, "pm-execution", "skills", "extra");
   await mkdir(extra, { recursive: true });
-  await writeFile(join(extra, "SKILL.md"), "# Extra\n", "utf8");
+  await writeFile(join(extra, "SKILL.md"), skillMd("extra", "Extra"), "utf8");
 }
 
 describe("updatePack", () => {
@@ -76,7 +76,7 @@ describe("updatePack", () => {
     await withTempDir(async (dir) => {
       const sourceDir = join(dir, "plain");
       await mkdir(join(sourceDir, "skills", "a"), { recursive: true });
-      await writeFile(join(sourceDir, "skills", "a", "SKILL.md"), "# A\n", "utf8");
+      await writeFile(join(sourceDir, "skills", "a", "SKILL.md"), skillMd("a", "A"), "utf8");
 
       const manifest = await installFixture(dir, sourceDir);
       const outcome = await updatePack(manifest, {

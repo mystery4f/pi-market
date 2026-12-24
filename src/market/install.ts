@@ -1,8 +1,11 @@
+import { rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { readSource } from "./adapters/index.ts";
 import { type ConvertError, convert } from "./converter/convert.ts";
 import { foldSegment } from "./converter/naming.ts";
 import type { Rewrite } from "./converter/rewrite.ts";
+import { verifySkills } from "./converter/verify.ts";
+import { log } from "./log.ts";
 import { findPack, type PackRecord, scanPackDir, upsertPack } from "./packs.ts";
 import type { SettingsStore } from "./registry/settings.ts";
 import { fetchSource } from "./source.ts";
@@ -60,7 +63,9 @@ export interface InstallOutcome {
 }
 
 export async function installSource(request: InstallRequest): Promise<InstallOutcome> {
+  log.info("source fetch start", { source: request.source });
   const fetched = await fetchSource(request.source, request.cacheRoot);
+  log.info("source fetched", { source: request.source, dir: fetched.dir, commit: fetched.commit });
   return installFromDir({
     ...request,
     sourceDir: fetched.dir,
@@ -83,6 +88,13 @@ export async function installFromDir(input: InstallInput): Promise<InstallOutcom
     ...(input.plugins === undefined ? {} : { plugins: input.plugins }),
   });
 
+  log.info("source read", {
+    source: input.source,
+    adapter: model.adapter,
+    plugins: model.plugins.length,
+    skills: model.plugins.reduce((count, plugin) => count + plugin.skills.length, 0),
+    commands: model.plugins.reduce((count, plugin) => count + plugin.commands.length, 0),
+  });
   const result = await convert(model, {
     prefix: input.prefix,
     skillsDir: join(packDir, "generated", "skills"),
@@ -98,6 +110,22 @@ export async function installFromDir(input: InstallInput): Promise<InstallOutcom
     );
   }
 
+  const skillsDir = join(packDir, "generated", "skills");
+  const problems = verifySkills(
+    skillsDir,
+    result.skills.map((skill) => skill.name),
+  );
+  for (const problem of problems) {
+    log.error("skill unreadable", { skill: problem.skill, message: problem.message });
+  }
+  if (problems.length > 0) {
+    await rm(packDir, { recursive: true, force: true });
+    throw new Error(
+      `${input.source} wrote skills pi cannot load; nothing was installed (${problems
+        .map((problem) => `${problem.skill}: ${problem.message}`)
+        .join("; ")})`,
+    );
+  }
   const timestamp = (input.now?.() ?? new Date()).toISOString();
   const previous = await findPack(input.root, slug);
   const pin = input.pin ?? previous?.pin;
@@ -115,6 +143,12 @@ export async function installFromDir(input: InstallInput): Promise<InstallOutcom
 
   await upsertPack(input.root, record);
   const artifacts = await scanPackDir(packDir);
+  log.info("pack installed", {
+    slug,
+    packDir,
+    skills: artifacts.skills.length,
+    prompts: artifacts.prompts.length,
+  });
 
   return {
     record,

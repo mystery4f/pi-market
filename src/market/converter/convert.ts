@@ -1,6 +1,7 @@
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { PluginModel, SourceModel } from "../adapters/types.ts";
+import { log } from "../log.ts";
 import { field, joinFrontmatter, splitFrontmatter, unquote } from "./frontmatter.ts";
 import { foldSegment, namespaced, segmentProblem } from "./naming.ts";
 import { type Rewrite, rewriteBody } from "./rewrite.ts";
@@ -243,5 +244,10 @@ export async function convert(model: SourceModel, options: ConvertOptions): Prom
   }
 
   for (const note of model.notes) errors.push({ source: model.adapter, message: note });
+  for (const skill of skills) log.debug("skill converted", { name: skill.name, dir: skill.dir });
+  for (const command of commands)
+    log.debug("command converted", { name: command.name, file: command.file });
+  for (const error of errors)
+    log.warn("entry skipped", { source: error.source, message: error.message });
   return { skills, commands, errors };
 }

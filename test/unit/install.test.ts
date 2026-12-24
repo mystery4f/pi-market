@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { installFromDir, slugFor } from "../../src/market/install.ts";
@@ -138,6 +138,33 @@ describe("installFromDir", () => {
         skills: ["pm-grill", "pm-retro"],
         prompts: ["pm-backlog", "pm-qna"],
       });
+    });
+  });
+
+  it("refuses a pack whose converted skill pi cannot load", async () => {
+    await withTempDir(async (dir) => {
+      const sourceDir = await writeMarketplace(dir);
+      await writeFile(
+        join(sourceDir, "pm-execution", "skills", "retro", "SKILL.md"),
+        '---\nname: retro\ndescription: "Retro"\nmetadata: opencode/autoinvoke: false\n---\n\n# Retro\n',
+        "utf8",
+      );
+      const settingsFile = join(dir, "settings.json");
+      await writeFile(settingsFile, "{}", "utf8");
+      const root = join(dir, "market");
+
+      await expect(
+        installFromDir({
+          source: "phuryn/pm-skills",
+          prefix: "pm",
+          sourceDir,
+          commit: "f".repeat(40),
+          root,
+          settings: await SettingsStore.load(settingsFile),
+          plugins: ["pm-execution"],
+        }),
+      ).rejects.toThrow(/wrote skills pi cannot load/);
+      expect(await readdir(root)).not.toContain("phuryn-pm-skills");
     });
   });
 });
